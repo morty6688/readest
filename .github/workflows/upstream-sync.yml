@@ -1,0 +1,64 @@
+name: Weekly Readest stable sync
+
+on:
+  schedule:
+    - cron: '17 2 * * 1' # Monday 10:17, Asia/Shanghai
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Check the merge and SSH push without updating refs'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readest-weekly-stable-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'morty6688/readest' && github.ref == 'refs/heads/local-main'
+    runs-on: ubuntu-latest
+    environment: upstream-sync
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check upstream and prepare an isolated merge
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag=$(gh api repos/readest/readest/releases/latest --jq 'select(.draft == false and .prerelease == false) | .tag_name')
+          bash .github/scripts/upstream-sync.sh "$tag" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Push branches and release tag atomically
+        if: steps.plan.outputs.tag || inputs.dry_run
+        env:
+          SYNC_KEY: ${{ secrets.SYNC_DEPLOY_KEY_B64 }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/sync-key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SYNC_KEY" | base64 -d > "$key"
+          unset SYNC_KEY
+          curl -fsSL --retry 3 https://api.github.com/meta |
+            jq -r '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/github_hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/github_hosts"
+          args=(--atomic)
+          if [[ "$DRY_RUN" == true ]]; then args+=(--dry-run); fi
+          if [[ -n "$TAG" ]]; then
+            refs=(refs/sync/main:refs/heads/main refs/sync/merged:refs/heads/local-main "refs/sync/merged:refs/tags/$TAG")
+          else
+            # A manual dry run can check deploy-key access even without a new version.
+            [[ "$DRY_RUN" == true ]]
+            refs=(HEAD:refs/heads/local-main)
+          fi
+          git push "${args[@]}" git@github.com:morty6688/readest.git "${refs[@]}"
