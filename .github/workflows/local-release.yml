@@ -1,0 +1,176 @@
+name: Local Readest release
+
+on:
+  push:
+    tags: ['v*']
+    branches: [local-main]
+    paths:
+      - .github/workflows/local-release.yml
+      - .github/scripts/local-release.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'morty6688/readest' && !github.event.deleted
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      code: ${{ steps.check.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: check
+        name: Check tag ancestry and prepare release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/local-main || {
+            echo "::error::Tag must point to a commit on local-main"
+            exit 1
+          }
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/releases"
+            node .github/scripts/local-release.mjs "$RUNNER_TEMP/releases" >> "$GITHUB_OUTPUT"
+          else
+            # Exercise both build jobs when this workflow changes, without publishing.
+            GITHUB_REF_NAME="v$(node -p "require('./apps/readest-app/package.json').version")-local.1" \
+              node .github/scripts/local-release.mjs /dev/null >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: release-notes.md
+          if-no-files-found: error
+          retention-days: 3
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            platform: windows-x64
+          - os: ubuntu-latest
+            target: aarch64-linux-android
+            platform: android-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      APP_VERSION: ${{ needs.prepare.outputs.version }}
+      VERSION_CODE: ${{ needs.prepare.outputs.code }}
+      NEXT_TELEMETRY_DISABLED: '1'
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
+      - run: git submodule update --init --recursive -- packages apps/readest-app/src-tauri/plugins
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: '17'
+      - if: runner.os == 'Linux'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - if: runner.os == 'Linux'
+        run: sdkmanager "ndk;28.2.13676358" "platforms;android-36" "build-tools;36.0.0"
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm --filter @readest/readest-app setup-vendors
+      - name: Set app version from tag
+        working-directory: apps/readest-app
+        shell: bash
+        run: |
+          node -e "const p=require('./package.json'); p.version=process.env.APP_VERSION; require('fs').writeFileSync('package.json', JSON.stringify(p,null,2)+'\\n')"
+      - name: Build standalone Windows executable
+        if: runner.os == 'Windows'
+        run: |
+          pnpm tauri build --no-bundle
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory dist-local
+          Copy-Item target/release/readest.exe "dist-local/Readest-$env:APP_VERSION-windows-x64.exe"
+      - name: Build unsigned ARM64 APK
+        if: runner.os == 'Linux'
+        working-directory: apps/readest-app
+        run: |
+          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          mv src-tauri/gen/android "$RUNNER_TEMP/android-source"
+          pnpm tauri android init --ci
+          pnpm tauri icon ../../data/icons/readest-book.png
+          git restore -- src-tauri/gen/android src-tauri/icons
+          printf '{"bundle":{"android":{"versionCode":%s}}}' "$VERSION_CODE" > "$RUNNER_TEMP/version.json"
+          pnpm tauri android build --apk -t aarch64 --config "$RUNNER_TEMP/version.json"
+          mkdir ../../dist-local
+          cp src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk ../../dist-local/unsigned.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.platform }}
+          path: dist-local/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [prepare, build]
+    environment: local-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      APP_VERSION: ${{ needs.prepare.outputs.version }}
+      VERSION_CODE: ${{ needs.prepare.outputs.code }}
+    steps:
+      # Keep signing material off the build runners. No checkout or project scripts here.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Check application ID, version and architecture
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          fi
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android-arm64/unsigned.apk > metadata.txt
+          grep -F "package: name='com.bilingify.readest' versionCode='$VERSION_CODE' versionName='$APP_VERSION'" metadata.txt
+          grep -x "native-code: 'arm64-v8a'" metadata.txt
+          test -s "windows-x64/Readest-$APP_VERSION-windows-x64.exe"
+      - name: Sign and verify against the original phone certificate
+        env:
+          KEYSTORE: ${{ secrets.READEST_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.READEST_KEYSTORE_PASSWORD }}
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/readest.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          apk="Readest-$APP_VERSION-android-arm64.apk"
+          apksigner sign --ks "$key" --ks-key-alias readest --ks-pass env:STORE_PASSWORD --out "$apk" android-arm64/unsigned.apk
+          apksigner verify --print-certs "$apk" > certificate.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 16aaf2fbe452c242048d4bc57651cedbbfac6f2b6b417ade89a095a86e932906' certificate.txt
+      - name: Publish both files together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Readest $GITHUB_REF_NAME" --notes-file notes/release-notes.md \
+            "windows-x64/Readest-$APP_VERSION-windows-x64.exe" "Readest-$APP_VERSION-android-arm64.apk"
