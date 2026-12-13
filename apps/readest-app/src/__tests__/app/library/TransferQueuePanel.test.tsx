@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import type { Book } from '@/types/book';
+import * as access from '@/utils/access';
 import type { SystemSettings } from '@/types/settings';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -119,6 +120,7 @@ describe('TransferQueuePanel Download All', () => {
   });
 
   it('is hidden when the only file provider is paused', () => {
+    vi.spyOn(access, 'isCloudSyncAllowed').mockReturnValue(false);
     withSettings({
       readestCloud: { enabled: false },
       s3: { enabled: true },

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as access from '@/utils/access';
 
 /**
  * #7755: opening a Premium cloud-sync row while signed out went to /user,
@@ -45,11 +46,23 @@ const premiumRows = ['Google Drive', 'WebDAV', 'S3 Storage', 'OneDrive', 'iCloud
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   push.mockClear();
   auth.user = null;
 });
 
+it('opens the WebDAV form without signing in', () => {
+  render(<IntegrationsPanel />);
+  fireEvent.click(screen.getByRole('button', { name: 'WebDAV' }));
+  expect(screen.getByPlaceholderText('https://dav.example.com')).toBeTruthy();
+  expect(push).not.toHaveBeenCalled();
+});
+
 describe('IntegrationsPanel premium cloud-sync rows', () => {
+  beforeEach(() => {
+    vi.spyOn(access, 'isCloudSyncAllowed').mockReturnValue(false);
+  });
+
   it.each(premiumRows)('opens sign-in directly for %s when signed out', (title) => {
     render(<IntegrationsPanel />);
     fireEvent.click(screen.getByRole('button', { name: title }));

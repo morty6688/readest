@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { UserPlan } from '@/types/quota';
+import * as access from '@/utils/access';
 import type { SystemSettings } from '@/types/settings';
 import { useSettingsStore } from '@/store/settingsStore';
 
@@ -58,6 +59,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
 });
 
@@ -269,6 +271,7 @@ describe('SyncCategoriesSection', () => {
         googleDrive: { enabled: true },
       },
     } as never);
+    vi.spyOn(access, 'isCloudSyncAllowed').mockReturnValue(false);
     renderSection('free');
 
     expect(
@@ -278,6 +281,7 @@ describe('SyncCategoriesSection', () => {
   });
 
   test('says the third-party provider is paused while Readest Cloud keeps syncing', () => {
+    vi.spyOn(access, 'isCloudSyncAllowed').mockReturnValue(false);
     useSettingsStore.setState({
       settings: { ...base, readestCloud: { enabled: true }, googleDrive: { enabled: true } },
     } as never);

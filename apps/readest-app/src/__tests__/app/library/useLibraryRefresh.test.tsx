@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemSettings } from '@/types/settings';
+import * as access from '@/utils/access';
 import { DEFAULT_SYSTEM_SETTINGS } from '@/services/constants';
 
 const h = vi.hoisted(() => ({
@@ -46,6 +47,7 @@ beforeEach(() => {
   useSettingsStore.setState({ settings: { ...defaults, opdsCatalogs: [], absServers: [] } });
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
   vi.unstubAllEnvs();
   setCachedUserPlan(undefined);
@@ -88,7 +90,7 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
     });
 
     it('prompts for sign-in when the only file backend is paused by the plan gate', async () => {
-      setCachedUserPlan('free');
+      vi.spyOn(access, 'isCloudSyncAllowed').mockReturnValue(false);
       const settings = useSettingsStore.getState().settings;
       useSettingsStore.setState({
         settings: { ...settings, webdav: { ...settings.webdav, enabled: true } },
@@ -99,7 +101,7 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
     });
 
     it('refreshes OPDS even when a configured file backend is paused', async () => {
-      setCachedUserPlan('free');
+      vi.spyOn(access, 'isCloudSyncAllowed').mockReturnValue(false);
       const settings = useSettingsStore.getState().settings;
       useSettingsStore.setState({
         settings: {
