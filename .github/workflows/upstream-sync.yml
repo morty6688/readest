@@ -1,8 +1,8 @@
-name: Weekly Readest stable sync
+name: Biweekly Readest stable sync
 
 on:
   schedule:
-    - cron: '17 2 * * 1' # Monday 10:17, Asia/Shanghai
+    - cron: '17 2 * * 1' # Monday 10:17 Asia/Shanghai; the calendar step skips alternate weeks.
   workflow_dispatch:
     inputs:
       dry_run:
@@ -14,12 +14,73 @@ permissions:
   contents: read
 
 concurrency:
-  group: readest-weekly-stable-sync
+  group: readest-biweekly-stable-sync
   cancel-in-progress: false
 
 jobs:
-  sync:
+  regression:
     if: github.repository == 'morty6688/readest' && github.ref == 'refs/heads/local-main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      stable: ${{ steps.plan.outputs.stable }}
+      tag: ${{ steps.plan.outputs.tag }}
+      tree: ${{ steps.plan.outputs.tree }}
+    steps:
+      - name: Check every other Monday across year boundaries
+        id: calendar
+        run: |
+          anchor=$(date -u -d 2026-12-14 +%s)
+          weeks=$(( ($(date -u +%s) - anchor) / 604800 ))
+          if [[ "$GITHUB_EVENT_NAME" != schedule ]] || (( weeks > 0 && weeks % 2 == 0 )); then
+            echo 'due=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Off week. Skipping the upstream query and build.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.calendar.outputs.due
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check upstream and prepare an isolated merge
+        if: steps.calendar.outputs.due
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        shell: bash
+        run: |
+          tag=$(gh api repos/readest/readest/releases/latest --jq 'select(.draft == false and .prerelease == false) | .tag_name')
+          bash .github/scripts/upstream-sync.sh "$tag" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "stable=$tag" >> "$GITHUB_OUTPUT"
+          if git show-ref --verify --quiet refs/sync/merged; then
+            git switch --detach refs/sync/merged
+          elif [[ "$DRY_RUN" != true ]]; then
+            exit 0
+          fi
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.tree
+        run: git submodule update --init --recursive -- packages apps/readest-app/src-tauri/plugins
+      - if: steps.plan.outputs.tree
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: steps.plan.outputs.tree
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 24
+      - if: steps.plan.outputs.tree
+        run: |
+          pnpm install --frozen-lockfile --prefer-offline
+          pnpm --filter @readest/readest-app setup-vendors
+      - name: Verify third-party cloud sync on the candidate tree
+        if: steps.plan.outputs.tree
+        run: |
+          test -s apps/readest-app/src/__tests__/components/settings/localCloudSync.test.tsx
+          test -s apps/readest-app/src/__tests__/services/sync/file/runLibrarySync.test.ts
+          pnpm test --run localCloudSync cloudSync webdav fileSyncStore runLibrarySync IntegrationsPanel-premium-rows useLibraryRefresh
+
+  sync:
+    needs: regression
+    if: needs.regression.result == 'success' && (needs.regression.outputs.tag || inputs.dry_run)
     runs-on: ubuntu-latest
     environment: upstream-sync
     timeout-minutes: 15
@@ -28,14 +89,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check upstream and prepare an isolated merge
+      - name: Recreate the tested tree on a fresh runner without running candidate code
         id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
+          STABLE: ${{ needs.regression.outputs.stable }}
+          TESTED_TREE: ${{ needs.regression.outputs.tree }}
+          TESTED_TAG: ${{ needs.regression.outputs.tag }}
         run: |
-          tag=$(gh api repos/readest/readest/releases/latest --jq 'select(.draft == false and .prerelease == false) | .tag_name')
-          bash .github/scripts/upstream-sync.sh "$tag" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash .github/scripts/upstream-sync.sh "$STABLE"
+          candidate=HEAD
+          if git show-ref --verify --quiet refs/sync/merged; then
+            candidate=refs/sync/merged
+            test "$TESTED_TAG" = "$STABLE-local.1"
+          else
+            test -z "$TESTED_TAG"
+          fi
+          test "$(git rev-parse "$candidate^{tree}")" = "$TESTED_TREE"
       - name: Push branches and release tag atomically
         if: steps.plan.outputs.tag || inputs.dry_run
         env:

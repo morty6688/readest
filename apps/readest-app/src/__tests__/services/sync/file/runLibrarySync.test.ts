@@ -448,6 +448,13 @@ describe('runFileLibrarySyncPass data flow', () => {
 
   beforeEach(() => localStorage.clear());
 
+  test('runs the WebDAV library pass on the free plan', async () => {
+    enableWebdav();
+    setCachedUserPlan('free');
+    await runFileLibrarySyncPass(envConfig, translationFn);
+    expect(syncLibrary).toHaveBeenCalledOnce();
+  });
+
   test('reports what the pass moved each way', async () => {
     enableWebdav();
     syncLibrary.mockResolvedValueOnce(

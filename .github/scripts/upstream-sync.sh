@@ -30,14 +30,15 @@ check_version() {
 }
 check_version "$release"
 
-# Do not check out or execute upstream code in the job holding the push key.
+# Both jobs calculate this tree. Only the unprivileged test job checks it out.
 if ! tree=$(git merge-tree --write-tree HEAD "$release"); then
   echo "Merge conflict for $stable. No branches or tags were pushed." >&2
   printf '%s\n' "$tree" >&2
   exit 1
 fi
 git diff --exit-code HEAD "$tree" -- .github/workflows/local-release.yml \
-  .github/workflows/upstream-sync.yml .github/scripts/local-release.mjs .github/scripts/upstream-sync.sh
+  .github/workflows/upstream-sync.yml .github/scripts/local-release.mjs .github/scripts/upstream-sync.sh \
+  apps/readest-app/src/__tests__/components/settings/localCloudSync.test.tsx
 git show "$tree:apps/readest-app/src/utils/access.ts" > "$RUNNER_TEMP/access.ts"
 grep -Fxq 'export const CLOUD_SYNC_REQUIRES_PREMIUM = false;' "$RUNNER_TEMP/access.ts"
 check_version "$tree"
