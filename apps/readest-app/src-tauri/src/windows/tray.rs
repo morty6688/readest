@@ -18,6 +18,7 @@ const ID: &str = "readest-tray";
 pub struct Preferences {
     tray: bool,
     close_to_tray: bool,
+    hide_on_open: bool,
     startup: bool,
     silent: bool,
 }
@@ -25,12 +26,16 @@ pub struct Preferences {
 impl Preferences {
     fn normalize(mut self) -> Self {
         self.close_to_tray &= self.tray;
+        self.hide_on_open &= self.tray;
         self.silent &= self.tray && self.startup;
         self
     }
 
     fn flags(self) -> u32 {
-        self.tray as u32 | (self.close_to_tray as u32) << 1 | (self.silent as u32) << 2
+        self.tray as u32
+            | (self.close_to_tray as u32) << 1
+            | (self.silent as u32) << 2
+            | (self.hide_on_open as u32) << 3
     }
 }
 
@@ -58,6 +63,7 @@ fn read(root: &RegKey) -> io::Result<Preferences> {
     Ok(Preferences {
         tray: flags & 1 != 0,
         close_to_tray: flags & 2 != 0,
+        hide_on_open: flags & 8 != 0,
         startup: run.eq_ignore_ascii_case(&command()?),
         silent: flags & 4 != 0,
     }
@@ -172,6 +178,26 @@ pub fn close_to_tray_enabled(app: AppHandle) -> bool {
     app.tray_by_id(ID).is_some() && get_tray_settings().is_ok_and(|p| p.close_to_tray)
 }
 
+#[tauri::command]
+pub fn hide_library_on_book_open(window: WebviewWindow) -> Result<(), String> {
+    let app = window.app_handle();
+    if !window.label().starts_with("reader-")
+        || app.tray_by_id(ID).is_none()
+        || !get_tray_settings()?.hide_on_open
+    {
+        return Ok(());
+    }
+    if let Some(main) = app.get_webview_window("main") {
+        if main
+            .url()
+            .is_ok_and(|url| matches!(url.path().trim_end_matches('/'), "" | "/library"))
+        {
+            main.hide().map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 pub fn setup(win: &WebviewWindow) -> bool {
     let app = win.app_handle();
     app.on_menu_event(|app, event| match event.id().as_ref() {
@@ -225,10 +251,13 @@ mod tests {
                     tray,
                     startup,
                     close_to_tray: true,
+                    hide_on_open: true,
                     silent: true,
                 }
                 .normalize();
                 assert_eq!(prefs.close_to_tray, tray);
+                assert_eq!(prefs.hide_on_open, tray);
+                assert_eq!(prefs.flags() & 8 != 0, tray);
                 assert_eq!(prefs.silent, tray && startup);
             }
         }

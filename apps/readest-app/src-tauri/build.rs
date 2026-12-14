@@ -49,6 +49,7 @@ fn main() {
             "get_tray_settings",
             "set_tray_settings",
             "close_to_tray_enabled",
+            "hide_library_on_book_open",
             "read_dir",
             "write_backup_zip",
             "tts_write_pack",

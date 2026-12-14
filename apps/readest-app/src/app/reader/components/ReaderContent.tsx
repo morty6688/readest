@@ -17,6 +17,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { SystemSettings } from '@/types/settings';
 import { parseOpenWithFiles } from '@/helpers/openWith';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { invoke } from '@tauri-apps/api/core';
 import { UnlistenFn } from '@tauri-apps/api/event';
 import { tauriHandleClose, tauriHandleOnCloseWindow } from '@/utils/window';
 import { isTauriAppPlatform } from '@/services/environment';
@@ -95,7 +96,17 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   // What the render reads from the book data: which books are loaded, not their configs, which
   // change on every page turn.
   useBookDataStore((s) => s.getBookData(bookKeys?.[0] ?? '')?.book);
-  useBookDataStore((s) => s.getBookData(bookKeys?.[0] ?? '')?.bookDoc);
+  const firstDoc = useBookDataStore((s) => s.getBookData(bookKeys?.[0] ?? '')?.bookDoc);
+  const notifiedOpen = useRef(false);
+  useEffect(() => {
+    if (!appService?.isWindowsApp || !firstDoc || notifiedOpen.current) return;
+    if (!getCurrentWindow().label.startsWith('reader-')) return;
+    // Wait for a loaded document. A new window can still fail to open its book.
+    notifiedOpen.current = true;
+    void invoke('hide_library_on_book_open').catch((err) => {
+      console.warn('Could not hide the library window', err);
+    });
+  }, [appService?.isWindowsApp, firstDoc]);
   useBookDataStore((s) => (audiobookBookKey ? s.getBookData(audiobookBookKey)?.bookDoc : null));
   const [shareDialogState, setShareDialogState] = useState<{
     book: Book;

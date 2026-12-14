@@ -699,6 +699,8 @@ pub fn run() {
             windows::tray::set_tray_settings,
             #[cfg(windows)]
             windows::tray::close_to_tray_enabled,
+            #[cfg(windows)]
+            windows::tray::hide_library_on_book_open,
             dir_scanner::read_dir,
             backup_zip::write_backup_zip,
             tts_pack::tts_write_pack,

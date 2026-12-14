@@ -141,7 +141,13 @@ const thumbnailSwitch = () =>
     '[data-setting-id="settings.control.explorerThumbnails"] input',
   )!;
 
-const trayDefaults = { tray: false, closeToTray: false, startup: false, silent: false };
+const trayDefaults = {
+  tray: false,
+  closeToTray: false,
+  hideOnOpen: false,
+  startup: false,
+  silent: false,
+};
 
 it('only offers silent sign-in with both the tray and startup enabled', async () => {
   platform.isWindowsApp = true;
@@ -154,12 +160,20 @@ it('only offers silent sign-in with both the tray and startup enabled', async ()
   const toggle = (text: string) => screen.getByText(text).closest('label')!.querySelector('input')!;
   const tray = toggle('Show system tray icon');
   const close = toggle('Close main window to tray');
+  const hide = toggle('Hide main window to tray when opening a book');
   const silent = toggle('Start in the tray at sign-in');
   await waitFor(() => expect(tray.disabled).toBe(false));
   expect(close.disabled).toBe(true);
+  expect(hide.disabled).toBe(true);
   expect(silent.disabled).toBe(true);
   fireEvent.click(tray);
   await waitFor(() => expect(close.disabled).toBe(false));
+  fireEvent.click(hide);
+  await waitFor(() => expect(hide.checked).toBe(true));
+  expect(close.checked).toBe(false);
+  expect(invoke).toHaveBeenCalledWith('set_tray_settings', {
+    prefs: { ...trayDefaults, tray: true, hideOnOpen: true },
+  });
   expect(silent.disabled).toBe(true);
   fireEvent.click(toggle('Start Readest when I sign in to Windows'));
   await waitFor(() => expect(silent.disabled).toBe(false));

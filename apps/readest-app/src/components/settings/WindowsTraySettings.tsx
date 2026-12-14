@@ -3,7 +3,13 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { BoxedList, SettingsSwitchRow } from './primitives';
 
-type Preferences = { tray: boolean; closeToTray: boolean; startup: boolean; silent: boolean };
+type Preferences = {
+  tray: boolean;
+  closeToTray: boolean;
+  hideOnOpen: boolean;
+  startup: boolean;
+  silent: boolean;
+};
 
 export default function WindowsTraySettings() {
   const _ = useTranslation();
@@ -46,6 +52,13 @@ export default function WindowsTraySettings() {
           checked={!!prefs?.closeToTray}
           disabled={!prefs?.tray || busy}
           onChange={() => toggle('closeToTray')}
+        />
+        <SettingsSwitchRow
+          label={_('Hide main window to tray when opening a book')}
+          description={_('Only applies when a book opens in a new window')}
+          checked={!!prefs?.hideOnOpen}
+          disabled={!prefs?.tray || busy}
+          onChange={() => toggle('hideOnOpen')}
         />
         <SettingsSwitchRow
           label={_('Start Readest when I sign in to Windows')}

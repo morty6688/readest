@@ -9,6 +9,7 @@ import type { SystemSettings } from '@/types/settings';
 const h = vi.hoisted(() => {
   const appService = {
     hasWindow: true,
+    isWindowsApp: true,
     isDesktopApp: false,
     saveSettings: vi.fn(async () => {}),
     saveBookConfig: vi.fn(async () => {}),
@@ -16,6 +17,8 @@ const h = vi.hoisted(() => {
   };
   return {
     appService,
+    label: 'main',
+    invoke: vi.fn(async (_command: string) => {}),
     envConfig: { getAppService: async () => appService },
     onCloseWindow: vi.fn(async (_callback: () => unknown) => () => {}),
   };
@@ -50,8 +53,9 @@ vi.mock('@/utils/window', () => ({
   tauriHandleOnCloseWindow: h.onCloseWindow,
 }));
 vi.mock('@tauri-apps/api/window', () => ({
-  getCurrentWindow: () => ({ label: 'main', close: vi.fn() }),
+  getCurrentWindow: () => ({ label: h.label, close: vi.fn() }),
 }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: h.invoke }));
 vi.mock('@/utils/discord', () => ({ clearDiscordPresence: vi.fn() }));
 vi.mock('@/app/reader/components/sidebar/SideBar', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/notebook/Notebook', () => ({ default: () => null }));
@@ -158,6 +162,23 @@ describe('ReaderContent subscriptions', () => {
   afterEach(async () => {
     cleanup();
     await flushPendingLibrarySave();
+  });
+
+  test.each([
+    'main',
+    'reader-0',
+  ])('only hides the library after a separate reader loads (%s)', async (label) => {
+    h.label = label;
+    h.invoke.mockClear();
+    const loaded = useBookDataStore.getState().booksData;
+    useBookDataStore.setState({ booksData: { h1: { ...loaded['h1']!, bookDoc: null } } });
+    render(<ReaderContent settings={{} as SystemSettings} />);
+    expect(h.invoke).not.toHaveBeenCalledWith('hide_library_on_book_open');
+    act(() => useBookDataStore.setState({ booksData: loaded }));
+    expect(h.invoke.mock.calls.filter(([cmd]) => cmd === 'hide_library_on_book_open')).toHaveLength(
+      label === 'main' ? 0 : 1,
+    );
+    h.label = 'main';
   });
 
   // Every page turn writes the book's progress into its config; the reader below must not

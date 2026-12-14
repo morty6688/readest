@@ -228,6 +228,7 @@
     "allow-get-tray-settings",
     "allow-set-tray-settings",
     "allow-close-to-tray-enabled",
+    "allow-hide-library-on-book-open",
     "allow-read-dir",
     "allow-write-backup-zip",
     "allow-tts-write-pack",
