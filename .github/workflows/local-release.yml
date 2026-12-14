@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/local-release.yml
       - .github/scripts/local-release.mjs
+      - .github/scripts/local-release.test.mjs
 
 permissions:
   contents: read
@@ -27,6 +28,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Test release notes and version numbering
+        run: node --test .github/scripts/local-release.test.mjs
       - id: check
         name: Check tag ancestry and prepare release notes
         env:

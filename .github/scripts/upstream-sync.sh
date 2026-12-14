@@ -38,6 +38,7 @@ if ! tree=$(git merge-tree --write-tree HEAD "$release"); then
 fi
 git diff --exit-code HEAD "$tree" -- .github/workflows/local-release.yml \
   .github/workflows/upstream-sync.yml .github/scripts/local-release.mjs .github/scripts/upstream-sync.sh \
+  .github/scripts/local-release.test.mjs \
   apps/readest-app/src/__tests__/components/settings/localCloudSync.test.tsx
 git show "$tree:apps/readest-app/src/utils/access.ts" > "$RUNNER_TEMP/access.ts"
 grep -Fxq 'export const CLOUD_SYNC_REQUIRES_PREMIUM = false;' "$RUNNER_TEMP/access.ts"
