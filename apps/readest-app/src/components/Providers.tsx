@@ -129,6 +129,19 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
   useSystemSelectionMenu(); // Let iOS copy selected app text (#8045)
 
   useEffect(() => {
+    if (!appService?.isWindowsApp) return;
+    const listener = import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+      const win = getCurrentWindow();
+      if (win.label !== 'main') return;
+      return win.listen('tray-quit', async () => {
+        const { tauriQuitApp } = await import('@/utils/window');
+        await tauriQuitApp();
+      });
+    });
+    return () => void listener.then((unlisten) => unlisten?.());
+  }, [appService]);
+
+  useEffect(() => {
     const handlerLanguageChanged = (lng: string) => {
       // getDirFromLanguage gives 'auto' for LTR languages; the root needs a
       // fixed 'ltr', or the first strong character on the page picks it.

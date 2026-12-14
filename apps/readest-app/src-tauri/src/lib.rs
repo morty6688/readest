@@ -349,7 +349,7 @@ fn undecorated_shadow_is_symmetric() -> bool {
 /// then replayed through the plugin's own `restore_state` against the
 /// corrected rect, all while the window is still hidden.
 #[cfg(all(desktop, target_os = "windows"))]
-fn restore_main_window_state(window: &tauri::WebviewWindow) {
+fn restore_main_window_state(window: &tauri::WebviewWindow, silent: bool) {
     use tauri_plugin_window_state::{StateFlags, WindowExt};
 
     if let Ok(hwnd) = window.hwnd() {
@@ -396,7 +396,9 @@ fn restore_main_window_state(window: &tauri::WebviewWindow) {
         // surface it at its creation-time size instead. The state file is
         // untouched, so the next launch retries the restore.
         log::error!("Failed to restore the main window state: {e}");
-        let _ = window.show();
+        if !silent {
+            let _ = window.show();
+        }
     }
 }
 
@@ -691,6 +693,12 @@ pub fn run() {
             windows::get_explorer_thumbnails_enabled,
             #[cfg(target_os = "windows")]
             windows::set_explorer_thumbnails_enabled,
+            #[cfg(windows)]
+            windows::tray::get_tray_settings,
+            #[cfg(windows)]
+            windows::tray::set_tray_settings,
+            #[cfg(windows)]
+            windows::tray::close_to_tray_enabled,
             dir_scanner::read_dir,
             backup_zip::write_backup_zip,
             tts_pack::tts_write_pack,
@@ -764,6 +772,14 @@ pub fn run() {
     let builder = builder.plugin(
         tauri_plugin_single_instance::Builder::new()
             .callback(move |app, argv, cwd| {
+                #[cfg(windows)]
+                {
+                    if windows::tray::is_login(&argv) {
+                        return;
+                    }
+                    windows::tray::show(app);
+                }
+                #[cfg(not(windows))]
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_focus();
                 }
@@ -1053,7 +1069,9 @@ pub fn run() {
             {
                 let _main_window = win_builder.build().unwrap();
                 #[cfg(windows)]
-                restore_main_window_state(&_main_window);
+                let silent = windows::tray::setup(&_main_window);
+                #[cfg(windows)]
+                restore_main_window_state(&_main_window, silent);
                 #[cfg(target_os = "linux")]
                 restore_main_window_maximized(&_main_window);
                 // The window is created hidden and the state-restore show is
@@ -1069,7 +1087,7 @@ pub fn run() {
                 {
                     use std::sync::atomic::{AtomicBool, Ordering};
                     use std::sync::Arc;
-                    let theme_shown = Arc::new(AtomicBool::new(false));
+                    let theme_shown = Arc::new(AtomicBool::new(silent));
                     if let Some(theme_window) = app.get_webview_window("main") {
                         {
                             let theme_shown = Arc::clone(&theme_shown);

@@ -35,6 +35,7 @@ import { canShareText } from '@/utils/share';
 import { useEinkRefreshSupported } from '@/hooks/useEinkRefreshSupported';
 import { optInTelemetry, optOutTelemetry } from '@/utils/telemetry';
 import KeyboardShortcutsSettings from './KeyboardShortcutsSettings';
+import WindowsTraySettings from './WindowsTraySettings';
 
 const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }) => {
   const _ = useTranslation();
@@ -871,6 +872,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
 
       {appService?.isWindowsApp && (
         <div>
+          <WindowsTraySettings />
           <BoxedList title={_('File Explorer')}>
             <SettingsSwitchRow
               label={_('Use Readest for File Explorer thumbnails')}

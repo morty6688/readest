@@ -70,6 +70,21 @@ beforeEach(() => {
 });
 
 describe('tauriHandleOnCloseWindow', () => {
+  test('Windows main window keeps the reader alive when native close hides it to tray', async () => {
+    vi.mocked(osType).mockReturnValue('windows');
+    vi.mocked(invoke).mockResolvedValueOnce(true);
+    const { win, trigger } = makeWindow('main');
+    vi.mocked(getCurrentWindow).mockReturnValue(
+      win as unknown as ReturnType<typeof getCurrentWindow>,
+    );
+    const callback = vi.fn();
+    await tauriHandleOnCloseWindow(callback);
+    await trigger();
+    expect(invoke).toHaveBeenCalledWith('close_to_tray_enabled');
+    expect(callback).not.toHaveBeenCalled();
+    expect(win.destroy).not.toHaveBeenCalled();
+  });
+
   test('on macOS, leaves the main window alone — no book cleanup, no destroy', async () => {
     // Rust hide-on-close handler hides the window; the user expects the active
     // book to still be loaded when they bring the window back.

@@ -141,10 +141,38 @@ const thumbnailSwitch = () =>
     '[data-setting-id="settings.control.explorerThumbnails"] input',
   )!;
 
+const trayDefaults = { tray: false, closeToTray: false, startup: false, silent: false };
+
+it('only offers silent sign-in with both the tray and startup enabled', async () => {
+  platform.isWindowsApp = true;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'get_tray_settings') return trayDefaults;
+    if (command === 'set_tray_settings') return (args as { prefs: typeof trayDefaults }).prefs;
+    return false;
+  });
+  render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+  const toggle = (text: string) => screen.getByText(text).closest('label')!.querySelector('input')!;
+  const tray = toggle('Show system tray icon');
+  const close = toggle('Close main window to tray');
+  const silent = toggle('Start in the tray at sign-in');
+  await waitFor(() => expect(tray.disabled).toBe(false));
+  expect(close.disabled).toBe(true);
+  expect(silent.disabled).toBe(true);
+  fireEvent.click(tray);
+  await waitFor(() => expect(close.disabled).toBe(false));
+  expect(silent.disabled).toBe(true);
+  fireEvent.click(toggle('Start Readest when I sign in to Windows'));
+  await waitFor(() => expect(silent.disabled).toBe(false));
+  fireEvent.click(silent);
+  await waitFor(() => expect(silent.checked).toBe(true));
+  expect(saveSysSettings).not.toHaveBeenCalled();
+});
+
 describe('Windows Explorer thumbnail preference (#7206)', () => {
   it('is hidden outside the Windows app and does not query the registry', () => {
     render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
     expect(screen.queryByText('Use Readest for File Explorer thumbnails')).toBeNull();
+    expect(screen.queryByText('Show system tray icon')).toBeNull();
     expect(invoke).not.toHaveBeenCalled();
   });
 
@@ -152,6 +180,7 @@ describe('Windows Explorer thumbnail preference (#7206)', () => {
     platform.isWindowsApp = true;
     let enabled = false;
     vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'get_tray_settings') return trayDefaults;
       if (command === 'get_explorer_thumbnails_enabled') return enabled;
       if (command === 'set_explorer_thumbnails_enabled') {
         enabled = (args as { enabled: boolean }).enabled;
@@ -176,8 +205,11 @@ describe('Windows Explorer thumbnail preference (#7206)', () => {
 
   it('allows an explicit opt-in after the initial preference read fails', async () => {
     platform.isWindowsApp = true;
-    vi.mocked(invoke).mockRejectedValueOnce(new Error('Invalid registry value'));
-    vi.mocked(invoke).mockResolvedValue(undefined);
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'get_tray_settings') return trayDefaults;
+      if (command === 'get_explorer_thumbnails_enabled') throw new Error('Invalid registry value');
+      return undefined;
+    });
     render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
     await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
     expect(thumbnailSwitch().disabled).toBe(false);
@@ -191,6 +223,7 @@ describe('Windows Explorer thumbnail preference (#7206)', () => {
     platform.isWindowsApp = true;
     let rejectWrite: (error: Error) => void = () => {};
     vi.mocked(invoke).mockImplementation((command) => {
+      if (command === 'get_tray_settings') return Promise.resolve(trayDefaults);
       if (command === 'get_explorer_thumbnails_enabled') return Promise.resolve(true);
       return new Promise((_resolve, reject) => {
         rejectWrite = reject;
