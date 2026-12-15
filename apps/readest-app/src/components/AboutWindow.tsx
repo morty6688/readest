@@ -5,6 +5,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { checkForAppUpdates, checkAppReleaseNotes } from '@/helpers/updater';
+import { forkReleases } from '@/helpers/forkRelease';
 import { CHECK_UPDATE_TIMEOUT_MS, UPDATE_ERROR_DISPLAY_MS } from '@/services/constants';
 import { isTauriAppPlatform } from '@/services/environment';
 import { parseWebViewInfo } from '@/utils/ua';
@@ -171,6 +172,11 @@ export const AboutWindow = () => {
               >
                 {versionInfo}
               </button>
+              {(appService?.isWindowsApp || appService?.isAndroidApp) && (
+                <Link href={forkReleases} className='link text-xs'>
+                  morty6688/readest
+                </Link>
+              )}
             </div>
             <div className='my-1 h-5'>
               {!updateStatus && (

@@ -7,6 +7,10 @@
   <br>
   Windows 维护版可在「设置 → 行为 → 系统托盘与启动」配置打开书籍或关闭主窗口时隐藏到托盘、登录自启动和静默启动。
   <br>
+  Windows 和 Android 维护版只检查 <a href="https://github.com/morty6688/readest/releases">morty6688/readest 正式版</a>。Windows 请彻底退出后原位替换 EXE，Android 可在应用内下载 APK 并确认安装。
+  <br>
+  Windows and Android builds check only <a href="https://github.com/morty6688/readest/releases">stable releases of this fork</a>. On Windows, exit Readest and replace the EXE in place. On Android, download the APK in the app and confirm installation.
+  <br>
 
 [Readest][link-website] is an open-source ebook reader designed for immersive and deep reading experiences. Built as a modern rewrite of [Foliate](https://github.com/johnfactotum/foliate), it leverages [Next.js 16](https://github.com/vercel/next.js) and [Tauri v2](https://github.com/tauri-apps/tauri) to deliver a smooth, cross-platform experience across macOS, Windows, Linux, Android, iOS, and the Web.
 

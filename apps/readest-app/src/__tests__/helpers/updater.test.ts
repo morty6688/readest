@@ -93,6 +93,80 @@ afterEach(() => {
 // ── Helper to create a dummy TranslationFunc ─────────────────────
 const dummyTranslate = (key: string) => key;
 
+describe('maintenance releases', () => {
+  const latest = 'https://api.github.com/repos/morty6688/readest/releases/latest';
+  const release = (tag: string, suffix: string) => ({
+    ok: true,
+    json: async () => ({
+      tag_name: tag,
+      body: 'Fork notes',
+      draft: false,
+      prerelease: false,
+      assets: [{ name: 'Readest-' + tag.slice(1) + '-' + suffix }],
+    }),
+  });
+  beforeEach(() => {
+    mockIsTauriAppPlatform = true;
+    mockAppVersion = '0.12.26-local.2';
+    mockOsType.mockReturnValue('windows');
+    mockOsArch.mockReturnValue('x86_64');
+  });
+  afterEach(() => {
+    mockOsType.mockReset();
+    mockOsArch.mockReset();
+    mockTauriFetch.mockReset();
+  });
+
+  test.each([
+    ['windows', 'x86_64', 'windows-x64.exe', 'v0.12.26-local.10'],
+    ['android', 'aarch64', 'android-arm64.apk', 'v0.12.27-local.1'],
+  ])('checks only the fork even for a saved nightly setting on %s', async (os, arch, suffix, tag) => {
+    mockOsType.mockReturnValue(os);
+    mockOsArch.mockReturnValue(arch);
+    mockTauriFetch.mockResolvedValue(release(tag, suffix));
+    expect(await checkForAppUpdates(dummyTranslate, false, 'nightly')).toBe(true);
+    expect(mockTauriFetch).toHaveBeenCalledTimes(1);
+    expect(mockTauriFetch).toHaveBeenCalledWith(latest, expect.anything());
+    expect(mockCheck).not.toHaveBeenCalled();
+    expect(mockSetUpdaterWindowVisible).toHaveBeenCalledWith(
+      true,
+      tag.slice(1),
+      mockAppVersion,
+      true,
+      undefined,
+      expect.objectContaining({ body: 'Fork notes' }),
+    );
+  });
+
+  test.each([
+    'v0.12.26-local.2',
+    'v0.12.26-local.1',
+    'v0.12.26',
+    'v0.12.25-local.99',
+  ])('does not offer %s over a matching or newer local revision', async (tag) => {
+    mockTauriFetch.mockResolvedValue(release(tag, 'windows-x64.exe'));
+    expect(await checkForAppUpdates(dummyTranslate, false)).toBe(false);
+    expect(mockSetUpdaterWindowVisible).not.toHaveBeenCalled();
+  });
+
+  test('detects local.1 over an untagged base build and throttles automatic checks', async () => {
+    mockAppVersion = '0.12.26';
+    mockTauriFetch.mockResolvedValue(release('v0.12.26-local.1', 'windows-x64.exe'));
+    expect(await checkForAppUpdates(dummyTranslate)).toBe(true);
+    expect(await checkForAppUpdates(dummyTranslate)).toBe(false);
+    expect(mockTauriFetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('fails closed on missing assets or GitHub errors and never retries upstream', async () => {
+    mockTauriFetch.mockResolvedValueOnce(release('v0.12.27-local.1', 'android-arm64.apk'));
+    await expect(checkForAppUpdates(dummyTranslate, false)).rejects.toThrow();
+    mockTauriFetch.mockResolvedValue({ ok: false, status: 403 });
+    await expect(checkForAppUpdates(dummyTranslate, false)).rejects.toThrow();
+    expect(mockCheck).not.toHaveBeenCalled();
+    expect(mockSetUpdaterWindowVisible).not.toHaveBeenCalled();
+  });
+});
+
 describe('updater', () => {
   // ── setLastShownReleaseNotesVersion / getLastShownReleaseNotesVersion ──
   describe('release notes version tracking', () => {

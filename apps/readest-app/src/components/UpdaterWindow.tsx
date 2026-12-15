@@ -21,6 +21,7 @@ import { join } from '@tauri-apps/api/path';
 import { getLocale } from '@/utils/misc';
 import { getAndroidPlatformKey, setLastShownReleaseNotesVersion } from '@/helpers/updater';
 import type { ResolvedNightlyUpdate } from '@/helpers/updater';
+import { forkAsset, forkReleases, isForkPlatform, type ForkRelease } from '@/helpers/forkRelease';
 import {
   READEST_UPDATER_FILE,
   READEST_CHANGELOG_FILE,
@@ -85,17 +86,104 @@ const TAURI_UPDATER_KEYS = new Set([
 // the byte count.
 const EINK_PROGRESS_INTERVAL_MS = 500;
 
-export const UpdaterContent = ({
-  latestVersion,
-  lastVersion,
-  checkUpdate = true,
-  nightlyUpdate,
-}: {
+type UpdaterProps = {
   latestVersion?: string;
   lastVersion?: string;
   checkUpdate?: boolean;
   nightlyUpdate?: ResolvedNightlyUpdate;
-}) => {
+  forkRelease?: ForkRelease;
+};
+
+// Keep the upstream updater (including its second manifest and changelog requests)
+// unmounted on maintenance builds. Only the checked release can supply an asset.
+export const UpdaterContent = (props: UpdaterProps) => {
+  const { appService } = useEnv();
+  if (!appService) return null;
+  if (isForkPlatform()) return <ForkUpdateContent {...props} />;
+  return <UpstreamUpdateContent {...props} />;
+};
+
+const ForkUpdateContent = ({ forkRelease, checkUpdate = true }: UpdaterProps) => {
+  const _ = useTranslation();
+  const { appService } = useEnv();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [percent, setPercent] = useState<number>();
+  if (!forkRelease) return <Link href={forkReleases}>morty6688/readest</Link>;
+  const { version, body } = forkRelease;
+  const asset = forkAsset(version);
+  const install = async () => {
+    if (!appService || !asset.android || busy) return;
+    setError(false);
+    setBusy(true);
+    setPercent(undefined);
+    try {
+      const path = await appService.resolveFilePath(asset.name, 'Cache');
+      await tauriDownload(asset.url, path, ({ progress, total }) => {
+        if (total) setPercent(Math.min(100, Math.floor((progress / total) * 100)));
+      });
+      const result = await installPackage({ path });
+      if (!result.success) throw new Error(result.error);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className='flex flex-col gap-4 text-sm'>
+      <p>
+        {checkUpdate
+          ? _('Readest {{newVersion}} is available (installed version {{currentVersion}}).', {
+              newVersion: version,
+              currentVersion: getAppVersion(),
+            })
+          : _('Version {{version}}', { version })}
+      </p>
+      <Link className='link break-all' href={forkReleases + '/tag/v' + version}>
+        morty6688/readest · v{version}
+      </Link>
+      {checkUpdate &&
+        (asset.android ? (
+          <button className='btn btn-contrast' disabled={busy} onClick={install}>
+            {busy
+              ? percent === undefined
+                ? _('Downloading…')
+                : percent + '%'
+              : _('DOWNLOAD & INSTALL')}
+          </button>
+        ) : (
+          <>
+            <p>
+              {_(
+                'Exit Readest completely, then replace the EXE using its original name and location.',
+              )}
+            </p>
+            <Link className='btn btn-contrast' href={asset.url}>
+              {_('Download Windows x64 EXE')}
+            </Link>
+          </>
+        ))}
+      {error && (
+        <p role='alert' className='text-error'>
+          {_('Failed to download and install update')}
+        </p>
+      )}
+      {body && (
+        <div className='bg-base-200 eink-bordered max-h-[42vh] overflow-y-auto rounded-lg p-4 whitespace-pre-wrap break-words'>
+          {body}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const UpstreamUpdateContent = ({
+  latestVersion,
+  lastVersion,
+  checkUpdate = true,
+  nightlyUpdate,
+}: UpdaterProps) => {
   const _ = useTranslation();
   const [targetLang, setTargetLang] = useState('EN');
   const { translate } = useTranslator({
@@ -700,11 +788,12 @@ export const setUpdaterWindowVisible = (
   lastVersion?: string,
   checkUpdate = true,
   nightlyUpdate?: ResolvedNightlyUpdate,
+  forkRelease?: ForkRelease,
 ) => {
   const dialog = document.getElementById('updater_window');
   if (dialog) {
     const event = new CustomEvent('setDialogVisibility', {
-      detail: { visible, latestVersion, lastVersion, checkUpdate, nightlyUpdate },
+      detail: { visible, latestVersion, lastVersion, checkUpdate, nightlyUpdate, forkRelease },
     });
     dialog.dispatchEvent(event);
   }
@@ -716,6 +805,7 @@ export const UpdaterWindow = () => {
   const [lastVersion, setLastVersion] = useState('');
   const [checkUpdate, setCheckUpdate] = useState(true);
   const [nightlyUpdate, setNightlyUpdate] = useState<ResolvedNightlyUpdate | undefined>(undefined);
+  const [forkRelease, setForkRelease] = useState<ForkRelease>();
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
@@ -724,6 +814,7 @@ export const UpdaterWindow = () => {
       setIsOpen(visible);
       setCheckUpdate(checkUpdate);
       setNightlyUpdate(nightlyUpdate);
+      setForkRelease(event.detail.forkRelease);
       if (latestVersion) {
         setLatestVersion(latestVersion);
       }
@@ -758,6 +849,7 @@ export const UpdaterWindow = () => {
           lastVersion={lastVersion ?? undefined}
           checkUpdate={checkUpdate}
           nightlyUpdate={nightlyUpdate}
+          forkRelease={forkRelease}
         />
       )}
     </Dialog>

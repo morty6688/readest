@@ -8,6 +8,7 @@ import { TranslationFunc } from '@/hooks/useTranslation';
 import { setUpdaterWindowVisible } from '@/components/UpdaterWindow';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getAppVersion, isUpdateNewer } from '@/utils/version';
+import { fetchForkRelease, isForkPlatform, newerForkVersion } from './forkRelease';
 import {
   CHECK_UPDATE_INTERVAL_SEC,
   READEST_CHANGELOG_FILE,
@@ -149,16 +150,24 @@ export const checkForAppUpdates = async (
   isAutoCheck = true,
   updateChannel: 'stable' | 'nightly' = 'stable',
 ): Promise<boolean> => {
-  const lastCheck = localStorage.getItem(LAST_CHECK_KEY);
+  const fork = isForkPlatform();
+  const checkKey = fork ? LAST_CHECK_KEY + ':morty6688' : LAST_CHECK_KEY;
+  const lastCheck = localStorage.getItem(checkKey);
   const now = Date.now();
   if (isAutoCheck && lastCheck && now - parseInt(lastCheck, 10) < CHECK_UPDATE_INTERVAL_SEC * 1000)
     return false;
-  localStorage.setItem(LAST_CHECK_KEY, now.toString());
+  localStorage.setItem(checkKey, now.toString());
 
   console.log('Checking for updates', { updateChannel });
   const OS_TYPE = osType();
 
   try {
+    if (fork) {
+      const release = await fetchForkRelease();
+      if (!newerForkVersion(release.version, getAppVersion())) return false;
+      setUpdaterWindowVisible(true, release.version, getAppVersion(), true, undefined, release);
+      return true;
+    }
     if (updateChannel === 'nightly') {
       const platformKey = getNightlyPlatformKey(
         OS_TYPE,
@@ -226,6 +235,20 @@ export const getLastShownReleaseNotesVersion = () => {
 export const checkAppReleaseNotes = async (isAutoCheck = true) => {
   const currentVersion = getAppVersion();
   const lastShownVersion = getLastShownReleaseNotesVersion();
+  if (isForkPlatform()) {
+    if (isAutoCheck && !lastShownVersion) setLastShownReleaseNotesVersion(currentVersion);
+    if (isAutoCheck && (!lastShownVersion || !newerForkVersion(currentVersion, lastShownVersion)))
+      return false;
+    try {
+      const release = await fetchForkRelease();
+      setUpdaterWindowVisible(true, release.version, lastShownVersion, false, undefined, release);
+      setLastShownReleaseNotesVersion(currentVersion);
+      return true;
+    } catch (error) {
+      console.warn('Failed to fetch maintenance release notes', error);
+      return false;
+    }
+  }
   if ((lastShownVersion && semver.gt(currentVersion, lastShownVersion)) || !isAutoCheck) {
     try {
       const fetchFunc = isTauriAppPlatform() ? fetch : window.fetch;

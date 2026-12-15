@@ -17,6 +17,7 @@ const { mockInstallNightlyUpdate } = vi.hoisted(() => ({
 
 // ── Locale + translation controls ────────────────────────────────
 let mockLocale = 'en';
+let mockNative = false;
 let mockOS = 'macos';
 let mockArch = 'aarch64';
 const mockTranslate = vi.fn(async (input: string[]) => input.map((s) => `[zh] ${s}`));
@@ -58,7 +59,7 @@ vi.mock('@/context/EnvContext', () => ({
 }));
 
 vi.mock('@/services/environment', () => ({
-  isTauriAppPlatform: () => false,
+  isTauriAppPlatform: () => mockNative,
 }));
 
 const mockAppVersion = '0.11.0';
@@ -99,7 +100,11 @@ vi.mock('next/image', () => ({ default: () => null }));
 vi.mock('@/components/Dialog', () => ({
   default: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('@/components/Link', () => ({ default: () => null }));
+vi.mock('@/components/Link', () => ({
+  default: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
 
 import { UpdaterContent } from '@/components/UpdaterWindow';
 import { tauriDownload } from '@/utils/transfer';
@@ -112,6 +117,7 @@ const RELEASE_NOTES = {
 };
 
 beforeEach(() => {
+  mockNative = false;
   mockLocale = 'en';
   mockOS = 'macos';
   mockArch = 'aarch64';
@@ -127,6 +133,48 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+describe('maintenance update dialog', () => {
+  const release = { version: '0.12.27-local.1', body: 'Fork notes' };
+  const base = 'https://github.com/morty6688/readest/releases/download/v0.12.27-local.1/';
+  beforeEach(() => {
+    mockNative = true;
+    mockOS = 'android';
+  });
+
+  it('offers the standalone Windows executable without running an installer', () => {
+    mockOS = 'windows';
+    mockArch = 'x86_64';
+    render(<UpdaterContent forkRelease={release} />);
+    expect(screen.getByText('Fork notes')).toBeTruthy();
+    expect(screen.getByText('Download Windows x64 EXE').getAttribute('href')).toBe(
+      base + 'Readest-0.12.27-local.1-windows-x64.exe',
+    );
+    expect(window.fetch).not.toHaveBeenCalled();
+    expect(tauriDownload).not.toHaveBeenCalled();
+    expect(installPackage).not.toHaveBeenCalled();
+  });
+
+  it('downloads the fork APK only on request and opens the system installer', async () => {
+    vi.mocked(tauriDownload).mockResolvedValueOnce({});
+    vi.mocked(installPackage).mockResolvedValueOnce({ success: true });
+    render(<UpdaterContent forkRelease={release} />);
+    expect(tauriDownload).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('DOWNLOAD & INSTALL'));
+    const name = 'Readest-0.12.27-local.1-android-arm64.apk';
+    await waitFor(() => expect(installPackage).toHaveBeenCalledWith({ path: '/cache/' + name }));
+    expect(tauriDownload).toHaveBeenCalledWith(base + name, '/cache/' + name, expect.any(Function));
+    expect(window.fetch).not.toHaveBeenCalled();
+  });
+
+  it('never opens an incomplete download', async () => {
+    vi.mocked(tauriDownload).mockRejectedValueOnce(new Error('offline'));
+    render(<UpdaterContent forkRelease={release} />);
+    fireEvent.click(screen.getByText('DOWNLOAD & INSTALL'));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(installPackage).not.toHaveBeenCalled();
+  });
 });
 
 describe('UpdaterContent — auto-translated changelog', () => {

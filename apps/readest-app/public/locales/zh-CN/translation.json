@@ -9,6 +9,8 @@
   "Auto Mode": "自动主题",
   "Behavior": "行为",
   "System Tray and Startup": "系统托盘与启动",
+  "Exit Readest completely, then replace the EXE using its original name and location.": "下载后请完全退出 Readest，再用新 EXE 替换原文件，保留原文件名和路径。",
+  "Download Windows x64 EXE": "下载 Windows x64 独立程序",
   "Show system tray icon": "显示系统托盘图标",
   "Close main window to tray": "关闭主窗口时最小化到托盘",
   "Hide main window to tray when opening a book": "打开书籍时将主窗口最小化到托盘",
