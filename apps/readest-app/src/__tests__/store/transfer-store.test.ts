@@ -271,7 +271,7 @@ describe('transferStore', () => {
 
   // ── clearFailed ──────────────────────────────────────────────────
   describe('clearFailed', () => {
-    test('removes failed and cancelled transfers', () => {
+    test('clears failed and cancelled transfers independently', () => {
       const id1 = useTransferStore.getState().addTransfer('h1', 'B1', 'upload');
       const id2 = useTransferStore.getState().addTransfer('h2', 'B2', 'download');
       const id3 = useTransferStore.getState().addTransfer('h3', 'B3', 'upload');
@@ -284,7 +284,9 @@ describe('transferStore', () => {
       useTransferStore.getState().clearFailed();
       const transfers = useTransferStore.getState().transfers;
       expect(transfers[id1]).toBeUndefined();
-      expect(transfers[id2]).toBeUndefined();
+      expect(transfers[id2]?.status).toBe('cancelled');
+      useTransferStore.getState().clearCancelled();
+      expect(useTransferStore.getState().transfers[id2]).toBeUndefined();
       expect(transfers[id3]).toBeDefined();
       expect(transfers[id4]).toBeDefined();
     });
@@ -358,17 +360,14 @@ describe('transferStore', () => {
   });
 
   describe('getFailedTransfers', () => {
-    test('returns failed and cancelled transfers', () => {
+    test('returns only failed transfers', () => {
       const id1 = useTransferStore.getState().addTransfer('h1', 'B1', 'upload');
       const id2 = useTransferStore.getState().addTransfer('h2', 'B2', 'download');
       useTransferStore.getState().addTransfer('h3', 'B3', 'upload');
       useTransferStore.getState().setTransferStatus(id1, 'failed', 'err');
       useTransferStore.getState().setTransferStatus(id2, 'cancelled');
       const failed = useTransferStore.getState().getFailedTransfers();
-      expect(failed).toHaveLength(2);
-      const statuses = failed.map((f) => f.status);
-      expect(statuses).toContain('failed');
-      expect(statuses).toContain('cancelled');
+      expect(failed.map((f) => f.id)).toEqual([id1]);
     });
   });
 
@@ -430,7 +429,7 @@ describe('transferStore', () => {
       expect(stats.pending).toBe(1);
       expect(stats.active).toBe(1);
       expect(stats.completed).toBe(1);
-      expect(stats.failed).toBe(2); // failed + cancelled
+      expect(stats.failed).toBe(1);
       expect(stats.total).toBe(5);
     });
 

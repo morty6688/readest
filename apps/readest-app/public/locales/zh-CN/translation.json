@@ -780,6 +780,7 @@
   "Retry All": "全部重试",
   "Clear Completed": "清除已完成",
   "Clear Failed": "清除失败",
+  "Clear Cancelled": "清除已取消",
   "Upload queued: {{title}}": "上传已排队：{{title}}",
   "Download queued: {{title}}": "下载已排队：{{title}}",
   "Book not found in library": "在书库中找不到书籍",

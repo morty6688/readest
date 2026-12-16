@@ -87,6 +87,10 @@ export function useTransferQueue(libraryLoaded = true, delayInit = 0) {
     transferManager.clearFailed();
   }, []);
 
+  const clearCancelled = useCallback(() => {
+    transferManager.clearCancelled();
+  }, []);
+
   const clearPending = useCallback(() => {
     transferManager.clearPending();
   }, []);
@@ -151,6 +155,7 @@ export function useTransferQueue(libraryLoaded = true, delayInit = 0) {
     resumeQueue,
     clearCompleted,
     clearFailed,
+    clearCancelled,
     clearPending,
     clearAll,
     getTransferProgress,

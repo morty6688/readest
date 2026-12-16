@@ -423,6 +423,11 @@ class TransferManager {
     this.persistQueue();
   }
 
+  clearCancelled(): void {
+    useTransferStore.getState().clearCancelled();
+    this.persistQueue();
+  }
+
   clearAll(): void {
     useTransferStore.getState().clearAll();
     this.persistQueue();

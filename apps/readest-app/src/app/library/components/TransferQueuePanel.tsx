@@ -157,15 +157,17 @@ const TransferItemRow: React.FC<{
       </div>
 
       <div className='flex items-center gap-1'>
-        {transfer.kind !== 'file' && isFailedLikeTransfer(transfer) && (
-          <button
-            onClick={() => onRetry(transfer.id)}
-            className='btn btn-ghost btn-sm btn-circle'
-            aria-label={_('Retry')}
-          >
-            <MdRefresh size={iconSize} />
-          </button>
-        )}
+        {transfer.kind !== 'file' &&
+          (isFailedLikeTransfer(transfer) ||
+            (transfer.status === 'cancelled' && transfer.cancelReason !== 'policy')) && (
+            <button
+              onClick={() => onRetry(transfer.id)}
+              className='btn btn-ghost btn-sm btn-circle'
+              aria-label={_('Retry')}
+            >
+              <MdRefresh size={iconSize} />
+            </button>
+          )}
         {transfer.kind !== 'file' && ['pending', 'in_progress'].includes(transfer.status) && (
           <button
             onClick={() => onCancel(transfer.id)}
@@ -198,6 +200,7 @@ const TransferQueuePanel: React.FC = () => {
     resumeQueue,
     clearCompleted,
     clearFailed,
+    clearCancelled,
     clearPending,
     queueUpload,
     queueDownload,
@@ -245,7 +248,7 @@ const TransferQueuePanel: React.FC = () => {
         case 'completed':
           return t.status === 'completed';
         case 'failed':
-          return isFailedLikeTransfer(t) || t.status === 'cancelled';
+          return isFailedLikeTransfer(t);
         default:
           return true;
       }
@@ -400,6 +403,12 @@ const TransferQueuePanel: React.FC = () => {
             <button onClick={clearCompleted} className='btn btn-ghost btn-sm gap-1'>
               <MdDeleteSweep size={iconSize - 2} />
               {_('Clear Completed')}
+            </button>
+          )}
+          {filter === 'all' && transfers.some((t) => t.status === 'cancelled') && (
+            <button onClick={clearCancelled} className='btn btn-ghost btn-sm gap-1'>
+              <MdDeleteSweep size={iconSize - 2} />
+              {_('Clear Cancelled')}
             </button>
           )}
           {stats.failed > 0 && (

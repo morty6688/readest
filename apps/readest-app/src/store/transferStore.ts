@@ -106,6 +106,7 @@ interface TransferState {
   resumeQueue: () => void;
   clearCompleted: () => void;
   clearFailed: () => void;
+  clearCancelled: () => void;
   clearPending: () => void;
   clearAll: () => void;
 
@@ -139,15 +140,9 @@ const generateTransferId = (): string => {
   return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 };
 
-/**
- * The single failed-bucket predicate. Every surface that shows, counts,
- * or retries "failed" transfers (store getters, useTransferQueue stats,
- * TransferQueuePanel filter/retry) must use this instead of matching
- * statuses inline, so policy cancellations stay out of the bucket
- * everywhere at once.
- */
-export const isFailedLikeTransfer = (t: TransferItem): boolean =>
-  t.status === 'failed' || (t.status === 'cancelled' && t.cancelReason !== 'policy');
+// Interrupted file transfers are restored as cancelled. Keep them out of
+// failure counts, filters and bulk retries, including on older queues.
+export const isFailedLikeTransfer = (t: TransferItem): boolean => t.status === 'failed';
 
 /**
  * Per-book download progress for the covers' transfer overlay, keyed by book
@@ -442,13 +437,20 @@ export const useTransferStore = create<TransferState>((set, get) => ({
     set((state) => {
       const remaining: Record<string, TransferItem> = {};
       Object.entries(state.transfers).forEach(([id, transfer]) => {
-        if (transfer.status !== 'failed' && transfer.status !== 'cancelled') {
+        if (!isFailedLikeTransfer(transfer)) {
           remaining[id] = transfer;
         }
       });
       return { transfers: remaining };
     });
   },
+
+  clearCancelled: () =>
+    set((state) => ({
+      transfers: Object.fromEntries(
+        Object.entries(state.transfers).filter(([, transfer]) => transfer.status !== 'cancelled'),
+      ),
+    })),
 
   clearPending: () => {
     set((state) => {

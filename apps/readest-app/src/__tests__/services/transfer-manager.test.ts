@@ -618,7 +618,7 @@ describe('TransferManager', () => {
 
   // ── clearFailed ──────────────────────────────────────────────────
   describe('clearFailed', () => {
-    test('removes failed/cancelled transfers, keeps others, and persists the queue', async () => {
+    test('persists separate cleanup of failed and cancelled transfers', async () => {
       const book1 = makeBook({ hash: 'h1', title: 'B1' });
       const book2 = makeBook({ hash: 'h2', title: 'B2' });
       const appService = makeAppService();
@@ -633,6 +633,7 @@ describe('TransferManager', () => {
       const id1 = transferManager.queueUpload(book1)!;
       const id2 = transferManager.queueDownload(book2)!;
       useTransferStore.getState().setTransferStatus(id1, 'failed', 'boom');
+      useTransferStore.getState().setTransferStatus(id2, 'cancelled');
 
       transferManager.clearFailed();
 
@@ -641,7 +642,9 @@ describe('TransferManager', () => {
 
       const stored = JSON.parse(localStorage.getItem('readest_transfer_queue')!);
       expect(stored.transfers[id1]).toBeUndefined();
-      expect(stored.transfers[id2]).toBeDefined();
+      expect(stored.transfers[id2].status).toBe('cancelled');
+      transferManager.clearCancelled();
+      expect(JSON.parse(localStorage.getItem('readest_transfer_queue')!).transfers).toEqual({});
     });
   });
 

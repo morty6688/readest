@@ -378,7 +378,7 @@ describe('policy cancellation on restore/reconcile', () => {
 });
 
 describe('cancelled bucket accounting', () => {
-  test('policy-cancelled rows are excluded from failed stats and getFailedTransfers; user-cancelled stay', () => {
+  test('all cancellations are excluded from failed stats and getFailedTransfers', () => {
     useTransferStore.setState({
       transfers: {
         p1: makeTransferItem({ id: 'p1', status: 'cancelled', cancelReason: 'policy' }),
@@ -389,18 +389,31 @@ describe('cancelled bucket accounting', () => {
 
     const store = useTransferStore.getState();
     const failedIds = store.getFailedTransfers().map((t) => t.id);
-    expect(failedIds).toContain('u1');
-    expect(failedIds).toContain('f1');
-    expect(failedIds).not.toContain('p1');
-    expect(store.getQueueStats().failed).toBe(2);
+    expect(failedIds).toEqual(['f1']);
+    expect(store.getQueueStats().failed).toBe(1);
   });
 
-  test('retryAllFailed does not resurrect policy-cancelled rows', async () => {
+  test('restored interrupted file transfers do not raise a failure badge', () => {
+    const store = useTransferStore.getState();
+    store.restoreTransfers(
+      {
+        a: makeTransferItem({ id: 'a', kind: 'file', status: 'in_progress' }),
+        b: makeTransferItem({ id: 'b', kind: 'file', status: 'pending' }),
+        c: makeTransferItem({ id: 'c', status: 'cancelled' }),
+      },
+      false,
+    );
+    expect(store.getQueueStats()).toMatchObject({ total: 3, failed: 0 });
+    expect(store.getFailedTransfers()).toEqual([]);
+  });
+
+  test('retryAllFailed does not resurrect cancelled rows', async () => {
     webdavSelected();
     await initManager();
     useTransferStore.setState({
       transfers: {
         p1: makeTransferItem({ id: 'p1', status: 'cancelled', cancelReason: 'policy' }),
+        u1: makeTransferItem({ id: 'u1', status: 'cancelled', cancelReason: 'user' }),
       },
     });
 
@@ -408,6 +421,7 @@ describe('cancelled bucket accounting', () => {
     await flushAsync();
 
     expect(useTransferStore.getState().transfers['p1']?.status).toBe('cancelled');
+    expect(useTransferStore.getState().transfers['u1']?.status).toBe('cancelled');
   });
 
   test('retryTransfer no-ops on a policy-cancelled row', async () => {

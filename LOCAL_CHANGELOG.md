@@ -1,5 +1,9 @@
 # 本仓库版本改动历史
 
+## 未发布（基于 0.12.26）
+
+- 云文件传输的失败计数、失败列表、全部重试和清除失败只包含实际失败的任务。手动取消或重启后标为已取消的记录可在「全部」中查看并单独清除。仍可逐条重试手动取消的书籍传输。
+
 ## [v0.12.26-local.2](https://github.com/morty6688/readest/releases/tag/v0.12.26-local.2)
 
 - Windows 和 Android 的自动检查与「关于」中的手动检查只查询 [morty6688/readest 正式版](https://github.com/morty6688/readest/releases)，按基础版本和 `local.N` 修订号比较。隐藏 Nightly 开关，旧设置不再触发上游检查。Windows x64 下载后需彻底退出并按原路径、原文件名替换 EXE，Android ARM64 下载后由系统提示安装。
