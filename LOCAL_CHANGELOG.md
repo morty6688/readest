@@ -1,6 +1,6 @@
 # 本仓库版本改动历史
 
-## 未发布（基于 0.12.26）
+## [v0.12.26-local.2](https://github.com/morty6688/readest/releases/tag/v0.12.26-local.2)
 
 - Windows 和 Android 的自动检查与「关于」中的手动检查只查询 [morty6688/readest 正式版](https://github.com/morty6688/readest/releases)，按基础版本和 `local.N` 修订号比较。隐藏 Nightly 开关，旧设置不再触发上游检查。Windows x64 下载后需彻底退出并按原路径、原文件名替换 EXE，Android ARM64 下载后由系统提示安装。
 - 发布说明分开展示上游版本亮点和本版维护改动，保留维护版功能、安装提示和完整对比链接。
