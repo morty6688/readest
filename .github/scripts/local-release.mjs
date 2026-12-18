@@ -71,7 +71,7 @@ export function prepareRelease(tag, repo, published, highlights = upstreamHighli
     '## 维护版特有功能',
     '',
     '- 第三方云同步支持 WebDAV、Google Drive、OneDrive 和 S3。未登录 Readest 或使用免费账号时也可配置，各服务仍需单独授权。官方云配额不变。',
-    '- Windows 在「设置 → 行为 → 系统托盘与启动」提供托盘图标、关闭到托盘、在新窗口打开书籍时隐藏书库、登录自启动和静默启动。',
+    '- Windows 在「设置 → 行为 → 系统托盘」中额外提供「打开书籍时将主窗口最小化到托盘」。启用托盘图标后可独立开启，书籍在新窗口加载成功后才隐藏书库。',
     '',
     '## 安装与更新',
     '',
