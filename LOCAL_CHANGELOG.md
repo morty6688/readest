@@ -1,6 +1,6 @@
 # 本仓库版本改动历史
 
-## 未发布
+## [v0.12.26-local.4](https://github.com/morty6688/readest/releases/tag/v0.12.26-local.4)
 
 - 合入上游 [main 至 0a20e48](https://github.com/readest/readest/commit/0a20e48b5d081bc4ce5b42bc1d8aa1466ec6454c)，采用 [#8938](https://github.com/readest/readest/pull/8938) 的 Windows 系统托盘、关闭到托盘、登录启动和静默启动实现。托盘菜单跟随界面语言，启动开关识别任务管理器中的禁用状态。
 - 保留独立的「打开书籍时将主窗口最小化到托盘」开关，位于「设置 → 行为 → 系统托盘」。仅在独立阅读窗口成功加载文档且托盘图标可用时隐藏书库。
